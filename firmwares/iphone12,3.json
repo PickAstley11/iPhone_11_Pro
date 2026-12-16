@@ -3102,7 +3102,7 @@
       "build": "24D5036h",
       "first_seen": "2026-12-15T19:31:07.649956+00:00",
       "ipsw_url": "https://updates.cdn-apple.com/2026WinterSeed/f2279785-b49e-4987-b070-3fbe7357c2cf/iPhone12,3,iPhone12,5_27.4_24D5036h_Restore.ipsw",
-      "signed": false,
+      "signed": true,
       "signed_updated": "2026-12-16T13:41:13.208855+00:00",
       "version": "27.4 beta"
     }
