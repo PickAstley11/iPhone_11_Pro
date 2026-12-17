@@ -325,9 +325,8 @@ jobs:
               else:
                   command.extend(["--buildid", build])
 
-              log("[*] Requesting personalized TSS ticket...")
-              try:
-                  result = subprocess.run(
+              def run_tsschecker():
+                  return subprocess.run(
                       command,
                       stdout=subprocess.PIPE,
                       stderr=subprocess.STDOUT,
@@ -336,6 +335,21 @@ jobs:
                       timeout=240,
                       check=False,
                   )
+
+              log("[*] Requesting personalized TSS ticket...")
+              try:
+                  result = run_tsschecker()
+                  # tsschecker only parses XML plists. Convert and retry once if it
+                  # rejects a manifest that Python was able to read.
+                  if (manifest and result.returncode != 0
+                          and "failed to load manifest" in (result.stdout or "")):
+                      raw = Path(manifest).read_bytes()
+                      kind = "binary" if raw.startswith(b"bplist") else "XML"
+                      log(f"[!] tsschecker rejected the {kind} manifest; rewriting as XML and retrying...")
+                      Path(manifest).write_bytes(
+                          plistlib.dumps(plistlib.loads(raw), fmt=plistlib.FMT_XML, sort_keys=False)
+                      )
+                      result = run_tsschecker()
               except subprocess.TimeoutExpired:
                   log("[-] TSS request timed out.")
                   return None
