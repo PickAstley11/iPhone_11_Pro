@@ -62,6 +62,7 @@ jobs:
           import json
           import os
           import plistlib
+          import re
           import shutil
           import subprocess
           import tempfile
@@ -278,15 +279,30 @@ jobs:
               except Exception:
                   return False
 
-          def note_signing_result(build, info, success):
+          def note_signing_result(build, info, status):
+              # True = signed, False = unsigned, None = unknown (tool or network problem)
+              if status is None:
+                  log("[?] Signing status unknown; keeping the previous state.")
+                  return
               version = info.get("version", "Unknown")
               previous = info.get("signed")
-              info["signed"] = bool(success)
+              info["signed"] = status
               info["signed_updated"] = datetime.now(timezone.utc).isoformat()
-              if success or previous is not True or not is_main_release(version):
+              if status or previous is not True or not is_main_release(version):
                   return
               log(f"[UNSIGNED] Apple stopped signing iOS {version} ({build})")
               stopped_signing.append({"build": build, "version": version})
+
+          def log_tss_errors(output):
+              out = output or ""
+              for secret in (ECID, GENERATOR, APNONCE, CRYPTEX_SEED, CRYPTEX_NONCE, BBSNUM):
+                  out = re.sub(re.escape(secret), "<redacted>", out, flags=re.I)
+              out = re.sub(r"(?i)(?:0x)?[0-9a-f]{6,}|\d{6,}", "<redacted>", out)
+              lines = [
+                  line for line in out.splitlines()
+                  if re.search(r"error|fail|could ?n.t|unable|manifest|identity|assert", line, re.I)
+              ]
+              log("\n".join(lines[-30:]) or "(no matching error output)")
 
           def request_tss(build, info, capture_dir):
               manifest = get_manifest(info.get("ipsw_url"), capture_dir.parent)
@@ -313,22 +329,29 @@ jobs:
               try:
                   result = subprocess.run(
                       command,
-                      stdout=subprocess.DEVNULL,
-                      stderr=subprocess.DEVNULL,
+                      stdout=subprocess.PIPE,
+                      stderr=subprocess.STDOUT,
+                      text=True,
+                      errors="replace",
                       timeout=240,
                       check=False,
                   )
               except subprocess.TimeoutExpired:
                   log("[-] TSS request timed out.")
-                  return False
+                  return None
               except Exception:
                   log("[-] tsschecker could not be executed.")
+                  return None
+
+              if result.returncode == 0:
+                  return True
+
+              log(f"[-] TSS request did not succeed (exit code {result.returncode}).")
+              if result.returncode == 1:
                   return False
 
-              if result.returncode != 0:
-                  log(f"[-] TSS request did not succeed (exit code {result.returncode}).")
-                  return False
-              return True
+              log_tss_errors(result.stdout)
+              return None
 
           def save_blob(build, info):
               version = info.get("version", "Unknown")
@@ -352,20 +375,21 @@ jobs:
                   capture_dir = Path(workdir) / "capture"
                   capture_dir.mkdir()
 
-                  if not request_tss(build, info, capture_dir):
-                      note_signing_result(build, info, False)
+                  status = request_tss(build, info, capture_dir)
+                  if status is not True:
+                      note_signing_result(build, info, status)
                       return
 
                   candidates = list(capture_dir.rglob("*.shsh2"))
                   if not candidates:
                       log("[-] No SHSH2 file was produced.")
-                      note_signing_result(build, info, False)
+                      note_signing_result(build, info, None)
                       return
 
                   valid_candidates = [path for path in candidates if validate_blob(path)]
                   if not valid_candidates:
                       log("[-] No blob passed local ticket validation.")
-                      note_signing_result(build, info, False)
+                      note_signing_result(build, info, None)
                       return
 
                   source = valid_candidates[0]
@@ -391,7 +415,7 @@ jobs:
 
                       if not validate_blob(staged):
                           log("[-] Staged blob failed validation.")
-                          note_signing_result(build, info, False)
+                          note_signing_result(build, info, None)
                           return
 
                       try:
