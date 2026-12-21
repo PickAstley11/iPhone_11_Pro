@@ -3056,6 +3056,12 @@
       "ipsw_url": "https://updates.cdn-apple.com/2026FallSeed/22b26628-ba3b-415c-8539-9e4081380097/iPhone12,3,iPhone12,5_27.2_24B5110a_Restore.ipsw",
       "version": "27.2 beta 4"
     },
+    "24C101": {
+      "build": "24C101",
+      "first_seen": "2026-12-21T19:13:13.663875+00:00",
+      "ipsw_url": null,
+      "version": "Manual Build"
+    },
     "24C5037i": {
       "build": "24C5037i",
       "first_seen": "2026-11-17T09:10:46.138815+00:00",
@@ -3108,5 +3114,5 @@
     }
   },
   "device": "iPhone12,3",
-  "last_updated": "2026-12-21T18:46:21.305890+00:00"
+  "last_updated": "2026-12-21T19:13:14.012196+00:00"
 }
